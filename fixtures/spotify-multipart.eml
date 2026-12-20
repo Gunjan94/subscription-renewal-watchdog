@@ -1,0 +1,25 @@
+From: =?UTF-8?B?U3BvdGlmeSBCaWxsaW5n?= <no-reply@spotify.com>
+To: you@example.com
+Subject: =?UTF-8?Q?Your_Spotify_receipt_=E2=80=93_June_2025?=
+Date: Sat, 7 Jun 2025 08:30:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="BOUNDARY-ALT-1"
+
+--BOUNDARY-ALT-1
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Thanks for your payment.
+
+Spotify Premium Individual
+Subtotal =E2=82=AC9.09
+VAT (21%) =E2=82=AC1.90
+Total charged: =E2=82=AC10.99 / month
+
+Your plan renews on 7 July 2025 and you can cancel any time.
+--BOUNDARY-ALT-1
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><p>Thanks for your payment.</p><table><tr><td>Total</td><td>=E2=82=AC10.99</td></tr></table></body></html>
+--BOUNDARY-ALT-1--

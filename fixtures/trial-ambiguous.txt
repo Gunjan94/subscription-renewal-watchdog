@@ -1,0 +1,9 @@
+Subject: Your free trial of Acme Cloud Storage has started
+From: Acme Cloud <billing@acmecloud.io>
+Date: Mon, 16 Jun 2025 18:02:00 +0000
+
+Welcome to Acme Cloud Storage!
+
+Your 30-day free trial ends on 03/07/2025.
+After the trial you will be charged $4.99 per month, or $49.99 per year if you switch to annual billing.
+Total due today: $0.00

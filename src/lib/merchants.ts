@@ -1,0 +1,100 @@
+import type { Category } from "./types";
+
+export interface KnownMerchant {
+  name: string;
+  category: Category;
+  /** Lower-case needles matched against sender name, sender domain, subject and body. */
+  match: string[];
+}
+
+/** A small built-in list. It only improves naming and categories; unknown merchants are still extracted. */
+export const KNOWN_MERCHANTS: KnownMerchant[] = [
+  { name: "Netflix", category: "Streaming", match: ["netflix"] },
+  { name: "Disney+", category: "Streaming", match: ["disney+", "disneyplus", "disney plus"] },
+  { name: "Hulu", category: "Streaming", match: ["hulu"] },
+  { name: "HBO Max", category: "Streaming", match: ["hbo max", "hbomax"] },
+  { name: "Paramount+", category: "Streaming", match: ["paramount+", "paramountplus", "paramount plus"] },
+  { name: "Amazon Prime Video", category: "Streaming", match: ["prime video", "primevideo"] },
+  { name: "YouTube Premium", category: "Streaming", match: ["youtube premium", "youtube music premium"] },
+  { name: "Apple TV+", category: "Streaming", match: ["apple tv+", "apple tv plus"] },
+  { name: "Crunchyroll", category: "Streaming", match: ["crunchyroll"] },
+  { name: "Spotify", category: "Music", match: ["spotify"] },
+  { name: "Apple Music", category: "Music", match: ["apple music"] },
+  { name: "Tidal", category: "Music", match: ["tidal.com", "tidal hifi"] },
+  { name: "Audible", category: "News & Reading", match: ["audible"] },
+  { name: "Kindle Unlimited", category: "News & Reading", match: ["kindle unlimited"] },
+  { name: "The New York Times", category: "News & Reading", match: ["new york times", "nytimes"] },
+  { name: "The Economist", category: "News & Reading", match: ["economist"] },
+  { name: "Medium", category: "News & Reading", match: ["medium.com", "medium membership"] },
+  { name: "Substack", category: "News & Reading", match: ["substack"] },
+  { name: "Amazon Prime", category: "Shopping & Membership", match: ["amazon prime", "prime membership"] },
+  { name: "Costco", category: "Shopping & Membership", match: ["costco"] },
+  { name: "iCloud+", category: "Cloud & Storage", match: ["icloud"] },
+  { name: "Google One", category: "Cloud & Storage", match: ["google one"] },
+  { name: "Dropbox", category: "Cloud & Storage", match: ["dropbox"] },
+  { name: "Backblaze", category: "Cloud & Storage", match: ["backblaze"] },
+  { name: "Microsoft 365", category: "Software", match: ["microsoft 365", "office 365", "microsoft365"] },
+  { name: "Adobe Creative Cloud", category: "Software", match: ["adobe"] },
+  { name: "ChatGPT Plus", category: "Software", match: ["chatgpt", "openai"] },
+  { name: "GitHub", category: "Software", match: ["github"] },
+  { name: "Notion", category: "Software", match: ["notion"] },
+  { name: "Slack", category: "Software", match: ["slack"] },
+  { name: "Zoom", category: "Software", match: ["zoom.us", "zoom video"] },
+  { name: "1Password", category: "Software", match: ["1password"] },
+  { name: "Bitwarden", category: "Software", match: ["bitwarden"] },
+  { name: "NordVPN", category: "Software", match: ["nordvpn"] },
+  { name: "ExpressVPN", category: "Software", match: ["expressvpn"] },
+  { name: "Canva", category: "Software", match: ["canva"] },
+  { name: "Figma", category: "Software", match: ["figma"] },
+  { name: "Grammarly", category: "Software", match: ["grammarly"] },
+  { name: "Evernote", category: "Software", match: ["evernote"] },
+  { name: "Todoist", category: "Software", match: ["todoist"] },
+  { name: "JetBrains", category: "Software", match: ["jetbrains"] },
+  { name: "LinkedIn Premium", category: "Software", match: ["linkedin premium", "linkedin"] },
+  { name: "Duolingo", category: "Education", match: ["duolingo"] },
+  { name: "Coursera", category: "Education", match: ["coursera"] },
+  { name: "Skillshare", category: "Education", match: ["skillshare"] },
+  { name: "Headspace", category: "Fitness & Health", match: ["headspace"] },
+  { name: "Calm", category: "Fitness & Health", match: ["calm.com", "calm premium"] },
+  { name: "Strava", category: "Fitness & Health", match: ["strava"] },
+  { name: "Peloton", category: "Fitness & Health", match: ["peloton"] },
+  { name: "PlayStation Plus", category: "Gaming", match: ["playstation plus", "ps plus"] },
+  { name: "Xbox Game Pass", category: "Gaming", match: ["game pass", "xbox"] },
+  { name: "Nintendo Switch Online", category: "Gaming", match: ["nintendo"] },
+];
+
+/** Domains that send receipts on behalf of someone else, so the domain is not the merchant. */
+export const PROCESSOR_DOMAINS = [
+  "paypal",
+  "stripe",
+  "paddle",
+  "fastspring",
+  "gumroad",
+  "braintree",
+  "squareup",
+  "google.com",
+  "apple.com",
+  "gmail.com",
+  "outlook.com",
+  "hotmail.com",
+  "yahoo.com",
+  "icloud.com",
+  "amazonses",
+  "sendgrid",
+  "mailchimp",
+  "mandrillapp",
+];
+
+export const CATEGORY_KEYWORDS: { category: Category; words: RegExp }[] = [
+  { category: "Streaming", words: /\b(streaming|movies?|tv shows?|series|episodes?|watch)\b/i },
+  { category: "Music", words: /\b(music|songs?|playlists?|podcasts?)\b/i },
+  { category: "Cloud & Storage", words: /\b(cloud storage|storage plan|backup|\d+\s?(gb|tb) (plan|storage))\b/i },
+  { category: "News & Reading", words: /\b(newspaper|magazine|digital access|e-?books?|audiobooks?|newsletter|journalism)\b/i },
+  { category: "Fitness & Health", words: /\b(fitness|gym|workout|meditation|wellness|health)\b/i },
+  { category: "Gaming", words: /\b(gaming|game pass|multiplayer|games?)\b/i },
+  { category: "Education", words: /\b(courses?|lessons?|learning|tutorials?|certificates?)\b/i },
+  { category: "Utilities & Telecom", words: /\b(mobile plan|broadband|internet plan|data plan|sim\b|telecom|utility)\b/i },
+  { category: "Finance", words: /\b(bank|brokerage|investing|credit report|insurance)\b/i },
+  { category: "Shopping & Membership", words: /\b(membership|free delivery|member perks)\b/i },
+  { category: "Software", words: /\b(software|licen[cs]e|workspace|pro plan|team plan|seats?|developer|app subscription|saas|vpn)\b/i },
+];
