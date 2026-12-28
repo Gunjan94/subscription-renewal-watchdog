@@ -3,7 +3,7 @@ import { Card, ConfidenceChip, Icon } from "../components/ui";
 import { readTextFiles } from "../lib/download";
 import { findDuplicate, extractReceipt, toDraft, type ExtractionResult, type Field } from "../lib/extract";
 import { formatDate, isISODate } from "../lib/dates";
-import { EXAMPLE_RECEIPT, EXAMPLE_TRIAL } from "../lib/samples";
+import { EXAMPLE_RECEIPT, exampleTrial } from "../lib/samples";
 import { newId } from "../lib/storage";
 import { CATEGORIES, INTERVALS, INTERVAL_LABELS, STATUSES, type ISODate, type Settings, type Subscription } from "../lib/types";
 
@@ -311,7 +311,7 @@ export function ImportView({ subs, settings, today, onAdd, onUpdate, onOpenList 
                 Extract details
               </button>
               <button className="btn btn-ghost" onClick={() => setText(EXAMPLE_RECEIPT)}>Example receipt</button>
-              <button className="btn btn-ghost" onClick={() => setText(EXAMPLE_TRIAL)}>Example free trial</button>
+              <button className="btn btn-ghost" onClick={() => setText(exampleTrial(today))}>Example free trial</button>
             </div>
           </div>
         </div>
