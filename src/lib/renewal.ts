@@ -84,7 +84,10 @@ export function occurrencesBetween(
 }
 
 export function nextOccurrence(sub: Subscription, today: ISODate): Occurrence | null {
-  const found = occurrencesBetween(sub, today, addDays(today, 400), today);
+  // Look a year ahead, or as far as a future anchor, which is itself the next date.
+  const anchor = effectiveAnchor(sub);
+  const horizon = addDays(today, 400);
+  const found = occurrencesBetween(sub, today, anchor > horizon ? anchor : horizon, today);
   return found[0] ?? null;
 }
 
