@@ -215,3 +215,59 @@ test("save a JSON backup, clear all data, and restore it", async ({ page }) => {
   await page.getByTestId("json-input").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"hello":1}') });
   await expect(page.getByTestId("backup-message")).toContainText("not a Renewal Watchdog backup");
 });
+
+test("a pasted bank statement warns that only the first charge was read", async ({ page }) => {
+  await openView(page, "Import receipts");
+  await page.getByTestId("paste-input").fill("12 Nov NETFLIX.COM S$18.98\n14 Nov SPOTIFY P1234 USD 11.99\n15 Nov GRAB*RIDE S$12.50");
+  await page.getByTestId("extract-btn").click();
+  const card = page.getByTestId("review-card").first();
+  await expect(card.getByRole("list", { name: "Extraction warnings" })).toContainText("paste one receipt at a time");
+});
+
+test("a derived renewal date is a preview: the charge date is stored as the anchor", async ({ page }) => {
+  await openView(page, "Import receipts");
+  await page.getByTestId("paste-input").fill("Netflix monthly $9.99\nCharged on 31 Jan 2025\nTotal charged: $9.99");
+  await page.getByTestId("extract-btn").click();
+  const card = page.getByTestId("review-card").first();
+  await expect(card.getByLabel("Next renewal date", { exact: true })).toHaveValue("2025-02-28");
+  await card.getByRole("button", { name: "Add subscription" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Added Netflix");
+  const stored = await page.evaluate(() => {
+    const raw = window.localStorage.getItem("subscription-renewal-watchdog.v1") ?? "{}";
+    return (JSON.parse(raw).subscriptions as Array<{ merchant: string; renewalDate: string; source: string }>)
+      .filter((x) => x.source === "email")
+      .map((x) => x.renewalDate);
+  });
+  expect(stored).toEqual(["2025-01-31"]);
+});
+
+test("no tab scrolls sideways on a 375px phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const names = ["Overview", "Subscriptions", "Import receipts", "Timeline", "Export & backup", "Settings"];
+  for (const name of names) {
+    await openView(page, name);
+    if (name === "Import receipts") {
+      // Netflix is in the sample data, so the card also shows the duplicate warning and the widest button row.
+      await page.getByTestId("paste-input").fill("Netflix\nTotal charged: $15.49 per month\nNext billing date: 2030-01-15");
+      await page.getByTestId("extract-btn").click();
+      await expect(page.getByTestId("dup-warning")).toBeVisible();
+    }
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width, `${name} scrollWidth`).toBe(375);
+  }
+});
+
+test("the page policy raises no violations in normal use and blocks outside requests", async ({ page }) => {
+  const violations: string[] = [];
+  page.on("console", (m) => {
+    if (/content security policy/i.test(m.text())) violations.push(m.text());
+  });
+  for (const name of ["Subscriptions", "Import receipts", "Timeline", "Settings", "Export & backup"]) await openView(page, name);
+  await page.getByTestId("dl-report").click();
+  await page.getByTestId("dl-csv").click();
+  expect(violations).toEqual([]);
+
+  const outcome = await page.evaluate(() => fetch("https://example.com/", { mode: "no-cors" }).then(() => "sent", () => "blocked"));
+  expect(outcome).toBe("blocked");
+  expect(violations.join("\n")).toContain("default-src 'self'");
+});
