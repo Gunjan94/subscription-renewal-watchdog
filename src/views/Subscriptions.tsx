@@ -127,6 +127,7 @@ export function Subscriptions({ subs, settings, today, onEdit, onAdd }: Props) {
               ))}
             </tbody>
           </table>
+          <p className="muted scroll-hint">Scroll sideways to see more columns.</p>
         </div>
       )}
     </Card>

@@ -20,7 +20,7 @@ export function escapeIcsText(value: string): string {
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
+    .replace(/\r\n?|\n/g, "\\n");
 }
 
 /** Fold a content line at 75 octets, continuing with a leading space, without splitting a UTF-8 character. */

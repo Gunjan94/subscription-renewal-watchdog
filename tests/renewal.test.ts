@@ -44,6 +44,11 @@ describe("renewal calculation", () => {
     expect(nextOccurrence(sub({ renewalDate: "2024-12-09", interval: "semiannual" }), TODAY)?.date).toBe("2025-12-09");
   });
 
+  it("returns a far-future anchor instead of nothing", () => {
+    expect(nextOccurrence(sub({ renewalDate: "2030-01-15" }), TODAY)).toMatchObject({ date: "2030-01-15", kind: "renewal" });
+    expect(nextOccurrence(sub({ renewalDate: "2030-01-15", status: "cancelled" }), TODAY)).toBeNull();
+  });
+
   it("treats today as due today", () => {
     expect(nextOccurrence(sub({ renewalDate: TODAY }), TODAY)).toMatchObject({ date: TODAY, daysUntil: 0 });
   });

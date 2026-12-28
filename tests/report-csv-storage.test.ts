@@ -38,6 +38,7 @@ describe("HTML report", () => {
     expect(html).not.toMatch(/<script/i);
     expect(html).not.toMatch(/(src|href)=["']https?:/i);
     expect(html).not.toMatch(/<link/i);
+    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`);
   });
 
   it("shows burn, upcoming charges and the missing-rate note", () => {
@@ -98,6 +99,14 @@ describe("persistence and backup", () => {
     expect(() => parseBackup(JSON.stringify({ hello: 1 }))).toThrow(/not a Renewal Watchdog backup/);
     const text = JSON.stringify({ format: "subscription-renewal-watchdog", version: 1, subscriptions: [sub(), { merchant: "x" }] });
     expect(parseBackup(text)).toMatchObject({ skipped: 1, settings: null });
+  });
+
+  it("gives records that share an id a fresh id on restore", () => {
+    const text = JSON.stringify({ format: "subscription-renewal-watchdog", version: 1, subscriptions: [sub({ id: "dup" }), sub({ id: "dup", merchant: "Other" })] });
+    const { subscriptions } = parseBackup(text);
+    expect(subscriptions).toHaveLength(2);
+    expect(subscriptions[0].id).toBe("dup");
+    expect(new Set(subscriptions.map((s) => s.id)).size).toBe(2);
   });
 
   it("repairs unknown enum values and rejects impossible dates", () => {

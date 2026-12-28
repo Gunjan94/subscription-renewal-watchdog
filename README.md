@@ -6,9 +6,9 @@ A local-only subscription and renewal tracker. Paste a receipt or upload `.eml` 
 
 ## What it does
 
-- **Reads receipts you give it.** Upload `.eml` or `.txt` files (several at once) or paste email text. Nothing is sent anywhere.
+- **Reads receipts you give it.** Upload `.eml` or `.txt` files (several at once) or paste email text. One receipt per paste, not bank statements. Nothing is sent anywhere.
 - **Extracts and explains.** Merchant, amount, currency, billing interval, charge date, renewal date, trial end, category and status. Each field shows a confidence level and the exact text it came from. Every field is editable before saving.
-- **Warns instead of guessing silently.** Ambiguous `$`, numeric dates like `03/04/2025`, conflicting billing periods, several competing totals, year-less dates, derived renewal dates, trials without end dates, cancellation wording and likely duplicates all raise a visible warning.
+- **Warns instead of guessing silently.** Ambiguous `$`, numeric dates like `03/04/2025`, conflicting billing periods, several competing totals, several charge lines, refunds and credits, `1.299`-style numbers, year-less dates, derived renewal dates, trials without end dates, cancellation wording and likely duplicates all raise a visible warning.
 - **Tracks subscriptions.** Add, edit, delete; search; filter by category and status; sort by next renewal, name or monthly cost.
 - **Calculates spend.** Monthly and annual equivalents (weekly, monthly, quarterly, 6-monthly, yearly), combined monthly burn in a base currency, per-currency totals, and spend by category. Running trials are kept out of the burn and shown separately.
 - **Shows what is coming.** A 30-day strip, upcoming lists for 7, 30 and 90 days, a month-grouped timeline up to 365 days, and a trial-end countdown panel.
@@ -30,7 +30,7 @@ More screenshots are in [docs/screenshots](docs/screenshots): subscriptions list
 - It does **not** connect to an email account, read an inbox, or fetch anything automatically. You supply the text or files.
 - It makes **no network requests** at runtime, including for exchange rates. Currency conversion uses rates you enter in Settings.
 - It does not cancel subscriptions, talk to merchants, or confirm that a date is correct. Extraction is heuristic; check the review card.
-- It does not read `.msg`, PDF or image receipts. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+- It does not read bank statements or CSV exports: one receipt per paste, and a pasted list of charges reads only the first one and warns. It does not read `.msg`, PDF or image receipts. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 ## Run it
 
@@ -48,7 +48,7 @@ npm run preview    # serve the build on 127.0.0.1
 ```bash
 npm run lint         # tsc --noEmit
 npm test             # Vitest unit tests (parsing, renewals, burn, ICS, CSV, report, storage)
-npm run test:e2e     # Playwright browser tests (starts its own dev server on 127.0.0.1:5184)
+npm run test:e2e     # Playwright browser tests (builds, then serves the production bundle on 127.0.0.1:5184)
 npm run check        # all of the above plus the build
 npm run screenshots  # regenerate docs/screenshots
 ```
@@ -73,7 +73,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how extraction and renewal 
 
 ## Privacy
 
-Everything runs in the browser tab. Files are read with the File API and never uploaded. Data is stored only in this browser's `localStorage` under one key; clear it from Settings or via the browser. Exported files contain your subscription data, so store them accordingly.
+Everything runs in the browser tab. Files are read with the File API and never uploaded. A Content-Security-Policy in `index.html` (and in the exported HTML report) blocks any request to another origin, so the no-network claim is enforced by the browser, not only by the code. Data is stored only in this browser's `localStorage` under one key; clear it from Settings or via the browser. Exported files contain your subscription data, so store them accordingly.
 
 ## License
 

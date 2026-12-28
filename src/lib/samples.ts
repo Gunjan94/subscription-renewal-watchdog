@@ -1,4 +1,4 @@
-import { addDays } from "./dates";
+import { MONTH_LONG, MONTH_NAMES, addDays, parseISO, weekday } from "./dates";
 import type { Category, ISODate, Interval, Settings, Status, Subscription } from "./types";
 
 interface SampleRow {
@@ -74,10 +74,15 @@ Tax included: S$ 1.90
 Your next billing date is 3 July 2025.
 You can cancel any time from Account settings.`;
 
-export const EXAMPLE_TRIAL = `Subject: Welcome to Headspace - your free trial has started
+/** A free-trial email sent today, so the example never shows dates in the past. */
+export function exampleTrial(today: ISODate): string {
+  const sent = parseISO(today)!;
+  const end = parseISO(addDays(today, 14))!;
+  return `Subject: Welcome to Headspace - your free trial has started
 From: Headspace <hello@headspace.com>
-Date: Mon, 16 Jun 2025 18:02:00 +0000
+Date: ${weekday(today)}, ${sent.d} ${MONTH_NAMES[sent.m - 1]} ${sent.y} 18:02:00 +0000
 
-Your 14-day free trial ends on 30 June 2025.
+Your 14-day free trial ends on ${end.d} ${MONTH_LONG[end.m - 1]} ${end.y}.
 After the trial you will be charged $69.99 per year, renewing every 12 months.
 Total due today: $0.00`;
+}

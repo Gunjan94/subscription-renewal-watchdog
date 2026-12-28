@@ -1,5 +1,6 @@
 import { test } from "@playwright/test";
-import { EXAMPLE_TRIAL } from "../src/lib/samples";
+import { todayISO } from "../src/lib/dates";
+import { exampleTrial } from "../src/lib/samples";
 import { openView } from "./helpers";
 
 // Run with: npm run screenshots
@@ -25,7 +26,7 @@ test("capture screenshots", async ({ page }) => {
   await page.keyboard.press("Escape");
 
   await openView(page, "Import receipts");
-  await page.getByTestId("paste-input").fill(EXAMPLE_TRIAL);
+  await page.getByTestId("paste-input").fill(exampleTrial(todayISO()));
   await page.getByTestId("extract-btn").click();
   await page.getByTestId("review-card").first().waitFor();
   await page.screenshot(out("import-review"));
