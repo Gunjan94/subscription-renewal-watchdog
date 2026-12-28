@@ -140,7 +140,16 @@ export function parseBackup(text: string): ParsedBackup {
   }
   if (data.version !== 1) throw new ImportError(`Unsupported backup version: ${String(data.version)}.`);
   if (!Array.isArray(data.subscriptions)) throw new ImportError("The backup has no subscriptions list.");
-  const subscriptions = data.subscriptions.map(sanitizeSubscription).filter((s): s is Subscription => s !== null);
+  const seen = new Set<string>();
+  const subscriptions = data.subscriptions
+    .map(sanitizeSubscription)
+    .filter((s): s is Subscription => s !== null)
+    // Calendar UIDs and merge-by-id rely on unique ids, so a repeated id gets a fresh one.
+    .map((s) => {
+      const unique = seen.has(s.id) ? { ...s, id: newId() } : s;
+      seen.add(unique.id);
+      return unique;
+    });
   return {
     subscriptions,
     settings: isRecord(data.settings) ? sanitizeSettings(data.settings) : null,

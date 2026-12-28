@@ -100,6 +100,14 @@ describe("persistence and backup", () => {
     expect(parseBackup(text)).toMatchObject({ skipped: 1, settings: null });
   });
 
+  it("gives records that share an id a fresh id on restore", () => {
+    const text = JSON.stringify({ format: "subscription-renewal-watchdog", version: 1, subscriptions: [sub({ id: "dup" }), sub({ id: "dup", merchant: "Other" })] });
+    const { subscriptions } = parseBackup(text);
+    expect(subscriptions).toHaveLength(2);
+    expect(subscriptions[0].id).toBe("dup");
+    expect(new Set(subscriptions.map((s) => s.id)).size).toBe(2);
+  });
+
   it("repairs unknown enum values and rejects impossible dates", () => {
     expect(sanitizeSubscription({ ...sub(), interval: "fortnightly", category: "??", status: "weird" })).toMatchObject({ interval: "monthly", category: "Other", status: "active" });
     expect(sanitizeSubscription({ ...sub(), renewalDate: "2025-02-30" })).toBeNull();
