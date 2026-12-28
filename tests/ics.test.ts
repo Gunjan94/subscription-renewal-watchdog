@@ -73,6 +73,11 @@ describe("ICS helpers", () => {
     expect(escapeIcsText("a\\b;c,d\ne")).toBe("a\\\\b\\;c\\,d\\ne");
   });
 
+  it("escapes a lone carriage return and CRLF as one newline", () => {
+    expect(escapeIcsText("a\rb")).toBe("a\\nb");
+    expect(escapeIcsText("a\r\nb")).toBe("a\\nb");
+  });
+
   it("folds long lines without splitting multi-byte characters", () => {
     const line = "SUMMARY:" + "é".repeat(60);
     const folded = foldLine(line);
