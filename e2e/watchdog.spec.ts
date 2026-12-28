@@ -241,19 +241,22 @@ test("a derived renewal date is a preview: the charge date is stored as the anch
   expect(stored).toEqual(["2025-01-31"]);
 });
 
-test("no tab scrolls sideways on a 375px phone", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
+test("no tab scrolls sideways on a 375px phone, or on a narrower 320px one", async ({ page }) => {
+  // 320px leaves room for wider fonts on other platforms, where the same layout was 10px too wide.
   const names = ["Overview", "Subscriptions", "Import receipts", "Timeline", "Export & backup", "Settings"];
-  for (const name of names) {
-    await openView(page, name);
-    if (name === "Import receipts") {
-      // Netflix is in the sample data, so the card also shows the duplicate warning and the widest button row.
-      await page.getByTestId("paste-input").fill("Netflix\nTotal charged: $15.49 per month\nNext billing date: 2030-01-15");
-      await page.getByTestId("extract-btn").click();
-      await expect(page.getByTestId("dup-warning")).toBeVisible();
+  for (const viewport of [375, 320]) {
+    await page.setViewportSize({ width: viewport, height: 800 });
+    for (const name of names) {
+      await openView(page, name);
+      if (name === "Import receipts") {
+        // Netflix is in the sample data, so the card also shows the duplicate warning and the widest button row.
+        await page.getByTestId("paste-input").fill("Netflix\nTotal charged: $15.49 per month\nNext billing date: 2030-01-15");
+        await page.getByTestId("extract-btn").click();
+        await expect(page.getByTestId("dup-warning").first()).toBeVisible();
+      }
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(width, `${name} at ${viewport}px`).toBe(viewport);
     }
-    const width = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(width, `${name} scrollWidth`).toBe(375);
   }
 });
 
