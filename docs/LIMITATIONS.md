@@ -19,11 +19,11 @@
 
 The extractor is rule-based and English-only.
 
-- Receipts that put the total far from its label (for example, in a separate column in plain text) may pick the wrong amount. A warning appears when two equally likely totals disagree or when several unlabelled amounts appear on different lines, but not when the wrong one is the only candidate.
+- Receipts that put the total far from its label (for example, in a separate column in plain text) may pick the wrong amount. A warning appears when two equally likely totals disagree or when several different unlabelled amounts appear on different lines, but not when the wrong one is the only candidate.
 - Amounts need a currency symbol or ISO code. A bare `15.99` is ignored. Currencies written as words ("dollars") or with unlisted symbols ("kr") are not recognised.
 - `$` is assumed USD and `¥` JPY unless the text says otherwise. Both raise a warning.
 - A number written like `1.299` is read as a decimal and raises a warning naming both readings (1.299 or 1299). `1,299` is read as 1299 without a warning. Dot-separated thousands without decimals (`1.299.000`) and prices with more than three digits after the point are not read correctly.
-- Refund wording (refund, refunded, refunds), minus signs and brackets mark a credit, which is excluded with a warning. A price written in brackets, such as `(S$9.99)`, is therefore read as a credit.
+- Refund wording (refund, refunded, refunds) and minus signs mark a credit, which is excluded with a warning. A bracketed amount counts as a credit only on a line that says credit, refund, reversal or CR.
 - Billing periods are limited to weekly, monthly, every 3 months, every 6 months and yearly. Other periods (for example every 2 months, or 4-weekly) are flagged and need manual handling in the notes.
 - Plans with intro pricing, proration, add-ons, seats, usage charges or multiple line items are reduced to one amount. Check the evidence line.
 - Date wording in other languages is not parsed. Month names are English only.

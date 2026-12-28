@@ -114,12 +114,16 @@ interface AmountCandidate {
   line: string;
   /** Written like 1.299: a decimal (1.299) or a thousands separator (1299). */
   thousandsAmbiguous: boolean;
-  /** Written with a minus sign or in brackets. */
+  /** Written with a minus sign, or in brackets on a line with credit wording. */
   credit: boolean;
+  /** The line label (subtotal, tax, discount, refund...) already excludes it. */
+  labelExcluded: boolean;
 }
 
 const NEGATIVE_LABEL =
   /\b(sub-?total|tax|vat|gst|discount|saving|savings|save|credit|refund(?:ed|s)?|balance|originally|regular price|list price|shipping|tip|fee)\b|\bwas\b|\boff\b/i;
+
+const CREDIT_WORDING = /\b(credit|refund(?:ed|s)?|reversal|reversed|cr)\b/i;
 
 function scoreAmount(text: string, matchIndex: number, matchEnd: number): { score: number; label: string } {
   const lineStart = text.lastIndexOf("\n", matchIndex - 1) + 1;
@@ -167,7 +171,10 @@ function findAmountCandidates(text: string): AmountCandidate[] {
     // Letter codes need a clean boundary after the token ("USD15.99" is fine, "USDX" is not).
     const value = parseAmount(numRaw);
     if (value === null) return;
-    const credit = signed || /(?:^|[^A-Za-z0-9])[-\u2212]$/.test(text.slice(Math.max(0, matchStart - 2), matchStart)) || (text[matchStart - 1] === "(" && text[matchEnd] === ")");
+    const line = lineAt(text, matchStart);
+    // A bracketed amount is a credit only with credit wording on its line; "Standard (S$15.98)" is a price.
+    const bracketed = text[matchStart - 1] === "(" && text[matchEnd] === ")" && CREDIT_WORDING.test(line);
+    const credit = signed || /(?:^|[^A-Za-z0-9])[-\u2212]$/.test(text.slice(Math.max(0, matchStart - 2), matchStart)) || bracketed;
     const scored = scoreAmount(text, matchStart, matchEnd);
     const candidate: AmountCandidate = {
       value,
@@ -175,7 +182,8 @@ function findAmountCandidates(text: string): AmountCandidate[] {
       numberIndex,
       score: credit ? -3 : scored.score,
       label: credit ? "ignored: negative or bracketed amount (credit)" : scored.label,
-      line: lineAt(text, matchStart),
+      line,
+      labelExcluded: scored.score < 0,
       thousandsAmbiguous: /^\d{1,3}\.\d{3}$/.test(numRaw),
       credit,
     };
@@ -594,15 +602,15 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
     const others = usable.filter((c) => c.value !== chosen!.value || c.token !== chosen!.token);
     const distinctOthers = [...new Map(others.filter((c) => c.score >= 2).map((c) => [c.value, c])).values()];
     const sameTier = distinctOthers.filter((c) => c.score >= chosen!.score && c.value !== chosen!.value);
-    // Unlabelled amounts all score 1, so several of them on different lines is a list of charges, not one receipt.
-    const otherLines = new Set(usable.filter((c) => c.score === chosen!.score && c.line !== chosen!.line).map((c) => c.line));
-    if (chosen.score < 2 && otherLines.size > 0) {
+    // Unlabelled amounts all score 1, so several different ones is a list of charges, not one receipt.
+    const otherAmounts = new Set(usable.filter((c) => c.score === chosen!.score && c.line !== chosen!.line && c.value !== chosen!.value).map((c) => c.value));
+    if (chosen.score < 2 && otherAmounts.size > 0) {
       amount.confidence = "low";
       warnings.push({
         code: "several-charges",
         severity: "warn",
         field: "amount",
-        message: `Several charges found (${otherLines.size + 1} lines with an amount), only the first was read; paste one receipt at a time.`,
+        message: `Several charges found (${otherAmounts.size + 1} different amounts), only the first was read; paste one receipt at a time.`,
       });
     } else if (sameTier.length > 0) {
       amount.confidence = "low";
@@ -636,7 +644,8 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
   } else {
     warnings.push({ code: "amount-missing", severity: "warn", field: "amount", message: "No amount with a currency symbol or code was found." });
   }
-  if (candidates.some((c) => c.credit)) {
+  // A credit on a labelled discount or refund line is already excluded; only warn when it could have been the amount.
+  if (candidates.some((c) => c.credit && !(c.labelExcluded && chosen))) {
     warnings.push({
       code: "amount-credit",
       severity: "warn",
@@ -775,7 +784,8 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
         `${chargeDate.value} + 1 ${interval.value} period`,
         "derived: charge date plus one billing period",
       );
-      renewalAnchor = chargeDate.value;
+      // A charge date of today or later is no anchor: it would count as a renewal today.
+      if (chargeDate.value < options.today) renewalAnchor = chargeDate.value;
       warnings.push({
         code: "renewal-derived",
         severity: "warn",

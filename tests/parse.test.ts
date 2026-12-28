@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { decodeEncodedWords, htmlToText, parseHeaderDate, parseMessage } from "../src/lib/mime";
 import { extractReceipt, findDuplicate, parseAmount, toDraft } from "../src/lib/extract";
-import { EXAMPLE_RECEIPT, EXAMPLE_TRIAL } from "../src/lib/samples";
+import { EXAMPLE_RECEIPT, exampleTrial } from "../src/lib/samples";
 import { occurrencesBetween } from "../src/lib/renewal";
 import { sub } from "./helpers";
 
@@ -94,7 +94,7 @@ describe("receipt extraction", () => {
   });
 
   it("detects a trial, uses its end as first renewal and prefers the post-trial price over $0.00", () => {
-    const r = extractReceipt(EXAMPLE_TRIAL, { ...opts, today: "2025-06-17" });
+    const r = extractReceipt(exampleTrial("2025-06-16"), { ...opts, today: "2025-06-17" });
     expect(r.merchant.value).toBe("Headspace");
     expect(r.amount.value).toBe(69.99);
     expect(r.interval.value).toBe("yearly");
@@ -209,7 +209,8 @@ describe("pasted text that is not a single receipt", () => {
   it.each([
     ["NETFLIX.COM -S$18.98"],
     ["NETFLIX.COM \u2212S$18.98"],
-    ["NETFLIX.COM (S$18.98)"],
+    ["NETFLIX.COM (S$18.98) CR"],
+    ["REVERSAL NETFLIX.COM (S$18.98)"],
     ["NETFLIX.COM $-18.98"],
   ])("treats a signed or bracketed amount as a credit: %s", (text) => {
     const r = extractReceipt(text, opts);
@@ -248,6 +249,48 @@ describe("pasted text that is not a single receipt", () => {
     expect(r.renewalAnchor).toBe("2025-01-31");
     const dates = occurrencesBetween(sub({ renewalDate: r.renewalAnchor! }), "2025-02-01", "2025-06-30").map((o) => o.date);
     expect(dates).toEqual(["2025-02-28", "2025-03-31", "2025-04-30", "2025-05-31", "2025-06-30"]);
+  });
+
+  it.each([
+    ["Bravo Music monthly $5.00\nCharged on 28 Dec 2026\nTotal charged: $5.00", "2027-01-28"],
+    ["Bravo Music monthly $5.00\nCharged on 5 Jan 2027\nTotal charged: $5.00", "2027-02-05"],
+  ])("keeps no anchor when the charge date is today or later, so the derived date is stored: %#", (text, derived) => {
+    const r = extractReceipt(text, { ...opts, today: "2026-12-28" });
+    expect(r.renewalAnchor).toBeNull();
+    expect(r.renewalDate.value).toBe(derived);
+  });
+
+  it("keeps a bracketed price as an amount unless the line says credit, refund, reversal or CR", () => {
+    for (const text of [
+      "Netflix Standard (S$15.98) billed monthly\nNext billing date: 2025-07-10",
+      "Total (S$15.98) monthly Netflix",
+      "Netflix Premium (S$9.99)",
+    ]) {
+      const r = extractReceipt(text, opts);
+      expect(r.amount.value, text).not.toBeNull();
+      expect(r.warnings.map((w) => w.code), text).not.toContain("amount-credit");
+    }
+    expect(extractReceipt("Netflix Standard (S$15.98) billed monthly\nNext billing date: 2025-07-10", opts).amount.value).toBe(15.98);
+    expect(extractReceipt("Credit note (S$15.98) Netflix", opts).amount.value).toBeNull();
+    expect(extractReceipt("Refund (S$15.98) Netflix", opts).warnings.map((w) => w.code)).toContain("amount-credit");
+  });
+
+  it("does not report several charges when one price is repeated on two lines", () => {
+    const r = extractReceipt("YouTube Premium\nS$13.98\nS$13.98 monthly", opts);
+    expect(r.amount.value).toBe(13.98);
+    expect(r.warnings.map((w) => w.code)).not.toContain("several-charges");
+  });
+
+  it("does not add the credit warning when the credit line is a labelled discount and a total was chosen", () => {
+    const r = extractReceipt("Netflix\nTotal: $9.99 monthly\nPromo discount: -$2.00", opts);
+    expect(r.amount.value).toBe(9.99);
+    expect(r.warnings.map((w) => w.code)).not.toContain("amount-credit");
+  });
+
+  it("builds the example trial dates from today", () => {
+    const r = extractReceipt(exampleTrial("2027-03-10"), { ...opts, today: "2027-03-10" });
+    expect(r.trialEnd.value).toBe("2027-03-24");
+    expect(r.warnings.map((w) => w.code)).not.toContain("renewal-past");
   });
 
   it("has no anchor when the receipt states the renewal date", () => {
