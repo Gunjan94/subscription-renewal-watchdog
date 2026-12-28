@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { decodeEncodedWords, htmlToText, parseHeaderDate, parseMessage } from "../src/lib/mime";
 import { extractReceipt, findDuplicate, parseAmount, toDraft } from "../src/lib/extract";
 import { EXAMPLE_RECEIPT, EXAMPLE_TRIAL } from "../src/lib/samples";
+import { occurrencesBetween } from "../src/lib/renewal";
+import { sub } from "./helpers";
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
 const opts = { today: "2025-06-10", numericDateOrder: "DMY" as const };
@@ -174,5 +176,81 @@ describe("receipt extraction", () => {
     expect(findDuplicate(draft, existing)).toMatchObject({ sameAmount: true });
     expect(findDuplicate({ ...draft, amount: 1 }, existing)).toMatchObject({ sameAmount: false });
     expect(findDuplicate({ ...draft, merchant: "Other" }, existing)).toBeNull();
+  });
+});
+
+describe("pasted text that is not a single receipt", () => {
+  const codes = (raw: string) => extractReceipt(raw, opts).warnings.map((w) => w.code);
+
+  it("warns when several unlabelled charge lines are pasted, and only the first is read", () => {
+    const r = extractReceipt(
+      "12 Nov NETFLIX.COM S$18.98\n14 Nov SPOTIFY P1234 USD 11.99\n15 Nov GRAB*RIDE S$12.50\n16 Nov REFUND NETFLIX.COM -S$18.98",
+      opts,
+    );
+    expect(r.amount.value).toBe(18.98);
+    expect(r.amount.confidence).toBe("low");
+    const w = r.warnings.find((x) => x.code === "several-charges");
+    expect(w?.severity).toBe("warn");
+    expect(w?.message).toContain("paste one receipt at a time");
+  });
+
+  it("does not warn about several charges on a normal single receipt", () => {
+    expect(codes(EXAMPLE_RECEIPT)).not.toContain("several-charges");
+    expect(codes("Netflix\nTotal: $15.49 per month\nTax $1.00")).not.toContain("several-charges");
+  });
+
+  it("excludes refund wording in every form", () => {
+    for (const text of ["We refunded $11.99 to your card.", "You have been refunded $9.99 for Netflix", "Refunds: $5.00 issued"]) {
+      const r = extractReceipt(text, opts);
+      expect(r.amount.value, text).toBeNull();
+    }
+  });
+
+  it.each([
+    ["NETFLIX.COM -S$18.98"],
+    ["NETFLIX.COM \u2212S$18.98"],
+    ["NETFLIX.COM (S$18.98)"],
+    ["NETFLIX.COM $-18.98"],
+  ])("treats a signed or bracketed amount as a credit: %s", (text) => {
+    const r = extractReceipt(text, opts);
+    expect(r.amount.value).toBeNull();
+    expect(r.warnings.map((w) => w.code)).toContain("amount-credit");
+  });
+
+  it("does not treat a spaced dash or a per-period bracket as a credit", () => {
+    expect(extractReceipt("Netflix - $15.49 per month", opts).amount.value).toBe(15.49);
+    expect(extractReceipt("Netflix Premium ($15.49/month)", opts).amount.value).toBe(15.49);
+  });
+
+  it("does not glue a currency code at the end of a line to a number on the next line", () => {
+    const csv =
+      "date,description,amount,currency\n2025-11-12,NETFLIX.COM,18.98,SGD\n2025-11-14,SPOTIFY P1234,11.99,USD";
+    const r = extractReceipt(csv, opts);
+    expect(r.amount.value).not.toBe(2025);
+    expect(r.amount.value).toBeNull();
+    expect(r.warnings.map((w) => w.code)).toContain("amount-missing");
+  });
+
+  it("warns about a 1.299 style number and names both readings", () => {
+    const r = extractReceipt("Total: $1.299 per year", opts);
+    expect(r.amount.value).toBe(1.299);
+    const w = r.warnings.find((x) => x.code === "amount-format-ambiguous");
+    expect(w?.severity).toBe("warn");
+    expect(w?.message).toContain("1.299");
+    expect(w?.message).toContain("1299");
+    expect(codes("Total: $1,299 per year")).not.toContain("amount-format-ambiguous");
+    expect(codes("Total: $1.29 per year")).not.toContain("amount-format-ambiguous");
+  });
+
+  it("keeps the charge date as the anchor when the renewal is only derived", () => {
+    const r = extractReceipt("Netflix monthly $9.99\nCharged on 31 Jan 2025\nTotal charged: $9.99", opts);
+    expect(r.renewalDate.value).toBe("2025-02-28");
+    expect(r.renewalAnchor).toBe("2025-01-31");
+    const dates = occurrencesBetween(sub({ renewalDate: r.renewalAnchor! }), "2025-02-01", "2025-06-30").map((o) => o.date);
+    expect(dates).toEqual(["2025-02-28", "2025-03-31", "2025-04-30", "2025-05-31", "2025-06-30"]);
+  });
+
+  it("has no anchor when the receipt states the renewal date", () => {
+    expect(extractReceipt(EXAMPLE_RECEIPT, opts).renewalAnchor).toBeNull();
   });
 });

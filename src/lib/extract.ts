@@ -40,6 +40,11 @@ export interface ExtractionResult {
   trialEnd: Field<ISODate>;
   category: Field<Category>;
   status: Field<Status>;
+  /**
+   * Charge date to store as the billing anchor when `renewalDate` was only derived from it.
+   * Counting from the real charge date keeps month-end billing days right (31 Jan, 28 Feb, 31 Mar).
+   */
+  renewalAnchor: ISODate | null;
   warnings: Warning[];
 }
 
@@ -65,7 +70,7 @@ function lineAt(text: string, index: number): string {
 const CUR_SYMBOLS = String.raw`US\$|S\$|A\$|C\$|NZ\$|HK\$|R\$|\$|€|£|¥|₹|₩|₱|฿|RM|Rs\.?`;
 const CUR_CODES = "USD|SGD|AUD|CAD|NZD|HKD|EUR|GBP|JPY|CNY|INR|MYR|CHF|SEK|NOK|DKK|KRW|PHP|THB|BRL";
 const CUR = `(?:${CUR_SYMBOLS}|${CUR_CODES})`;
-const NUM = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+,\d{1,2}|\d+(?:[.,]\d{1,2})?(?!\d)`;
+const NUM = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,3}\.\d{3}(?!\d|[.,]\d)|\d+(?:[.,]\d{1,2})?(?!\d)`;
 
 const SYMBOL_TO_CODE: Record<string, string> = {
   "US$": "USD",
@@ -107,10 +112,14 @@ interface AmountCandidate {
   score: number;
   label: string;
   line: string;
+  /** Written like 1.299: a decimal (1.299) or a thousands separator (1299). */
+  thousandsAmbiguous: boolean;
+  /** Written with a minus sign or in brackets. */
+  credit: boolean;
 }
 
 const NEGATIVE_LABEL =
-  /\b(sub-?total|tax|vat|gst|discount|saving|savings|save|credit|refund|balance|originally|regular price|list price|shipping|tip|fee)\b|\bwas\b|\boff\b/i;
+  /\b(sub-?total|tax|vat|gst|discount|saving|savings|save|credit|refund(?:ed|s)?|balance|originally|regular price|list price|shipping|tip|fee)\b|\bwas\b|\boff\b/i;
 
 function scoreAmount(text: string, matchIndex: number, matchEnd: number): { score: number; label: string } {
   const lineStart = text.lastIndexOf("\n", matchIndex - 1) + 1;
@@ -150,21 +159,25 @@ function scoreAmount(text: string, matchIndex: number, matchEnd: number): { scor
 
 function findAmountCandidates(text: string): AmountCandidate[] {
   const byNumberIndex = new Map<number, AmountCandidate>();
-  const prefix = new RegExp(`(?<![A-Za-z0-9])(${CUR})\\s?(${NUM})`, "g");
-  const suffix = new RegExp(`(?<![\\w.,])(${NUM})\\s?(${CUR_CODES}|€|£|¥|₹|₩|₱|฿)(?![A-Za-z])`, "g");
+  // Spaces and tabs only: a newline must not join a code at the end of one line to a number on the next.
+  const prefix = new RegExp(`(?<![A-Za-z0-9])(${CUR})[ \\t]?([-\u2212]?)(${NUM})`, "g");
+  const suffix = new RegExp(`(?<![\\w.,])(${NUM})[ \\t]?(${CUR_CODES}|€|£|¥|₹|₩|₱|฿)(?![A-Za-z])`, "g");
 
-  const add = (token: string, numRaw: string, numberIndex: number, matchStart: number, matchEnd: number) => {
+  const add = (token: string, numRaw: string, numberIndex: number, matchStart: number, matchEnd: number, signed = false) => {
     // Letter codes need a clean boundary after the token ("USD15.99" is fine, "USDX" is not).
     const value = parseAmount(numRaw);
     if (value === null) return;
-    const { score, label } = scoreAmount(text, matchStart, matchEnd);
+    const credit = signed || /(?:^|[^A-Za-z0-9])[-\u2212]$/.test(text.slice(Math.max(0, matchStart - 2), matchStart)) || (text[matchStart - 1] === "(" && text[matchEnd] === ")");
+    const scored = scoreAmount(text, matchStart, matchEnd);
     const candidate: AmountCandidate = {
       value,
       token,
       numberIndex,
-      score,
-      label,
+      score: credit ? -3 : scored.score,
+      label: credit ? "ignored: negative or bracketed amount (credit)" : scored.label,
       line: lineAt(text, matchStart),
+      thousandsAmbiguous: /^\d{1,3}\.\d{3}$/.test(numRaw),
+      credit,
     };
     const existing = byNumberIndex.get(numberIndex);
     // Prefer an explicit ISO code over a bare symbol for the same number.
@@ -175,7 +188,7 @@ function findAmountCandidates(text: string): AmountCandidate[] {
 
   for (const m of text.matchAll(prefix)) {
     const idx = m.index ?? 0;
-    add(m[1], m[2], idx + m[0].length - m[2].length, idx, idx + m[0].length);
+    add(m[1], m[3], idx + m[0].length - m[3].length, idx, idx + m[0].length, m[2] !== "");
   }
   for (const m of text.matchAll(suffix)) {
     const idx = m.index ?? 0;
@@ -581,7 +594,17 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
     const others = usable.filter((c) => c.value !== chosen!.value || c.token !== chosen!.token);
     const distinctOthers = [...new Map(others.filter((c) => c.score >= 2).map((c) => [c.value, c])).values()];
     const sameTier = distinctOthers.filter((c) => c.score >= chosen!.score && c.value !== chosen!.value);
-    if (sameTier.length > 0) {
+    // Unlabelled amounts all score 1, so several of them on different lines is a list of charges, not one receipt.
+    const otherLines = new Set(usable.filter((c) => c.score === chosen!.score && c.line !== chosen!.line).map((c) => c.line));
+    if (chosen.score < 2 && otherLines.size > 0) {
+      amount.confidence = "low";
+      warnings.push({
+        code: "several-charges",
+        severity: "warn",
+        field: "amount",
+        message: `Several charges found (${otherLines.size + 1} lines with an amount), only the first was read; paste one receipt at a time.`,
+      });
+    } else if (sameTier.length > 0) {
       amount.confidence = "low";
       warnings.push({
         code: "amount-ambiguous",
@@ -597,14 +620,32 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
         message: `Other amounts in the text: ${distinctOthers.slice(0, 4).map((c) => c.value).join(", ")}.`,
       });
     }
+    if (chosen.thousandsAmbiguous) {
+      amount.confidence = "low";
+      const digits = chosen.line.match(/\d{1,3}\.\d{3}/)?.[0] ?? "";
+      warnings.push({
+        code: "amount-format-ambiguous",
+        severity: "warn",
+        field: "amount",
+        message: `"${digits}" could be ${digits} (decimal point) or ${digits.replace(".", "")} (thousands separator). ${chosen.value} was used; check it.`,
+      });
+    }
     if (chosen.value === 0) {
       warnings.push({ code: "amount-zero", severity: "warn", field: "amount", message: "Only a zero amount was found (free trial?). Enter the price that applies after the trial." });
     }
   } else {
     warnings.push({ code: "amount-missing", severity: "warn", field: "amount", message: "No amount with a currency symbol or code was found." });
   }
+  if (candidates.some((c) => c.credit)) {
+    warnings.push({
+      code: "amount-credit",
+      severity: "warn",
+      field: "amount",
+      message: "A negative or bracketed amount was ignored because it looks like a refund or credit.",
+    });
+  }
   if (candidates.length > 0 && usable.length === 0) {
-    warnings.push({ code: "amount-only-excluded", severity: "info", field: "amount", message: "Only subtotal, tax or discount amounts were found." });
+    warnings.push({ code: "amount-only-excluded", severity: "info", field: "amount", message: "Only subtotal, tax, discount, refund or credit amounts were found." });
   }
 
   // Interval
@@ -723,6 +764,7 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
   }
 
   // Renewal date fallbacks
+  let renewalAnchor: ISODate | null = null;
   if (renewalDate.value === null) {
     if (trialEnd.value) {
       renewalDate = field(trialEnd.value, "medium", trialEnd.evidence, "first charge happens when the trial ends");
@@ -733,6 +775,7 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
         `${chargeDate.value} + 1 ${interval.value} period`,
         "derived: charge date plus one billing period",
       );
+      renewalAnchor = chargeDate.value;
       warnings.push({
         code: "renewal-derived",
         severity: "warn",
@@ -794,6 +837,7 @@ export function extractReceipt(raw: string, options: ExtractionOptions): Extract
     trialEnd,
     category,
     status,
+    renewalAnchor,
     warnings,
   };
 }

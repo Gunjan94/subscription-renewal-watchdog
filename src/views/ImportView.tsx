@@ -233,11 +233,14 @@ export function ImportView({ subs, settings, today, onAdd, onUpdate, onOpenList 
 
   function finalize(item: Item): Subscription {
     const d = item.draft;
+    // A derived renewal date is only a preview. Store the charge date it came from, so month-end days survive.
+    const keepAnchor = item.result.renewalAnchor !== null && !item.edited.has("renewalDate");
+    const renewalDate = d.status === "trial" && d.trialEnd ? d.trialEnd : keepAnchor ? item.result.renewalAnchor! : d.renewalDate;
     return {
       ...d,
       merchant: d.merchant.trim(),
       amount: Math.round(Number(item.amountText) * 100) / 100,
-      renewalDate: d.status === "trial" && d.trialEnd ? d.trialEnd : d.renewalDate,
+      renewalDate,
     };
   }
 
@@ -294,7 +297,7 @@ export function ImportView({ subs, settings, today, onAdd, onUpdate, onOpenList 
 
           <div className="paste">
             <label className="field">
-              <span>Or paste the email text (headers optional)</span>
+              <span>Or paste the email text (headers optional). One receipt per paste, not bank statements.</span>
               <textarea
                 data-testid="paste-input"
                 rows={9}
