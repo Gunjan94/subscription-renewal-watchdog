@@ -291,4 +291,7 @@ ul { list-style: none; margin: 0; padding: 0; }
   .rail-foot { display: none; }
   .main { padding: 18px 14px 50px; }
   .tl-day { grid-template-columns: minmax(0, 1fr); }
+  .btn { white-space: normal; }
+  .checks { min-width: 0; }
+  .field.inline { flex-wrap: wrap; }
 }
