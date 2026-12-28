@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import { addMonths, formatDate, todayISO } from "../src/lib/dates";
 import { RECEIPT, openView, readDownload } from "./helpers";
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
@@ -239,6 +240,30 @@ test("a derived renewal date is a preview: the charge date is stored as the anch
       .map((x) => x.renewalDate);
   });
   expect(stored).toEqual(["2025-01-31"]);
+});
+
+test("a receipt charged today is stored with the derived next date, not today", async ({ page }) => {
+  const today = todayISO();
+  await openView(page, "Import receipts");
+  await page.getByTestId("paste-input").fill(`Bravo Music monthly $5.00\nCharged on ${formatDate(today)}\nTotal charged: $5.00`);
+  await page.getByTestId("extract-btn").click();
+  const card = page.getByTestId("review-card").first();
+  await card.getByLabel("Merchant").fill("Bravo");
+  await card.getByRole("button", { name: "Add subscription" }).click();
+  await expect(page.getByTestId("toast")).toContainText("Added Bravo");
+  const stored = await page.evaluate(() => {
+    const raw = window.localStorage.getItem("subscription-renewal-watchdog.v1") ?? "{}";
+    return (JSON.parse(raw).subscriptions as Array<{ renewalDate: string; source: string }>).filter((x) => x.source === "email").map((x) => x.renewalDate);
+  });
+  expect(stored).toEqual([addMonths(today, 1)]);
+});
+
+test("the subscription table shows a scroll cue on a phone and not on a desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openView(page, "Subscriptions");
+  await expect(page.getByText("Scroll sideways to see more columns.")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByText("Scroll sideways to see more columns.")).toBeHidden();
 });
 
 test("no tab scrolls sideways on a 375px phone, or on a narrower 320px one", async ({ page }) => {
