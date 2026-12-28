@@ -87,7 +87,7 @@ export function generateReport(
     .join("");
 
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Subscription report ${escapeHtml(today)}</title><style>${STYLE}</style></head>
 <body><main>
 <header><h1>Subscription report</h1><p class="sub">Generated ${escapeHtml(formatDate(today))} from local data. Totals in ${escapeHtml(base)} use manually entered exchange rates.</p></header>

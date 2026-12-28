@@ -38,6 +38,7 @@ describe("HTML report", () => {
     expect(html).not.toMatch(/<script/i);
     expect(html).not.toMatch(/(src|href)=["']https?:/i);
     expect(html).not.toMatch(/<link/i);
+    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`);
   });
 
   it("shows burn, upcoming charges and the missing-rate note", () => {
