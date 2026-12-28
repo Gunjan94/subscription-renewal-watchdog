@@ -290,5 +290,5 @@ ul { list-style: none; margin: 0; padding: 0; }
   .rail nav { flex-direction: row; flex-wrap: wrap; }
   .rail-foot { display: none; }
   .main { padding: 18px 14px 50px; }
-  .tl-day { grid-template-columns: 1fr; }
+  .tl-day { grid-template-columns: minmax(0, 1fr); }
 }
